@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>FuelNear: cheapest fuel near you</title>
+<meta name="description" content="Find the cheapest petrol, diesel and LPG near you. Official prices where they exist, driver reports everywhere else.">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FuelNear">
+<meta name="theme-color" content="#0b5d3b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b5d3b'/%3E%3Cpath d='M20 50V16a4 4 0 0 1 4-4h14a4 4 0 0 1 4 4v34z' fill='%23ffd84a'/%3E%3Crect x='24' y='17' width='14' height='10' rx='2' fill='%230b5d3b'/%3E%3Cpath d='M42 26l6 5v13a3 3 0 0 1-6 0v-6' stroke='%23ffd84a' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Cairo:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{--brand:#0b5d3b;--cheap:#12a150;--mid:#e8a10c;--dear:#d9480f;--unk:#6b7280;--bg:#fff;--ink:#101418;--line:#e5e7eb;--soft:#f1f3f5}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{font:16px/1.45 Manrope,system-ui,-apple-system,sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column}
+header{background:var(--brand);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+h1{font-size:22px;margin:0 8px 0 0;font-weight:800;letter-spacing:-.3px}
+h1 b{color:#ffd84a}
+form{display:flex;gap:6px;flex:1 1 260px}
+input{flex:1;font:inherit;font-size:16px;padding:10px 12px;border-radius:10px;border:0}
+button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:10px 14px;cursor:pointer;min-height:44px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #ffd84a;outline-offset:2px}
+.go{background:#ffd84a;color:#101418}
+.me{background:#fff;color:var(--brand)}
+.lang{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:10px;font:inherit;font-size:15px;padding:8px 6px;min-height:44px;margin-left:auto}
+.lang option{color:#101418}
+#filters{display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid var(--line);overflow-x:auto;align-items:center}
+.chip{flex:none;background:var(--soft);color:var(--ink);padding:8px 12px;min-height:38px;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#status{font-size:14px;color:#4b5563;padding:6px 14px;border-bottom:1px solid var(--line)}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 380px}
+#map{min-height:300px}
+#side{display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--line)}
+#list{flex:1;overflow-y:auto;padding:0;margin:0;list-style:none}
+#list li{padding:12px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+#list li:hover{background:#f8fafc}
+#list li.best{background:rgba(18,161,80,.08)}
+.row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.name{font-weight:800}
+.meta{font-size:14px;color:#4b5563}
+.big{font-size:22px;font-weight:800;white-space:nowrap;line-height:1.1;text-align:end}
+.big small{display:block;white-space:normal;max-width:140px;margin-inline-start:auto;font-size:12px;font-weight:700;color:#4b5563}
+.tag{display:inline-block;font-size:12px;font-weight:800;color:#fff;border-radius:6px;padding:1px 7px;margin-inline-end:6px}
+.prices{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:14px;margin-top:4px}
+.prices b{font-weight:800}
+.links{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;align-items:center}
+.nav{font-weight:700;color:var(--brand);text-decoration:none}
+.rep{background:var(--soft);color:var(--ink);min-height:34px;padding:5px 10px;font-size:14px}
+.empty{padding:20px 14px;color:#4b5563}
+.pin{background:var(--unk);color:#fff;font:800 13px/1 Manrope,system-ui,sans-serif;padding:5px 7px;border-radius:8px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);white-space:nowrap;transform:translate(-50%,-100%);display:inline-block;position:relative}
+.pin::after{content:'';position:absolute;left:50%;bottom:-7px;margin-left:-5px;border:5px solid transparent;border-top-color:inherit}
+.pin.best{font-size:15px;padding:6px 9px;z-index:9}
+#grow{display:none}
+dialog form{display:block}
+dialog{border:0;border-radius:16px;padding:20px;max-width:360px;width:calc(100% - 32px);background:var(--bg);color:var(--ink);box-shadow:0 10px 40px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h2{margin:0 0 4px;font-size:19px}
+dialog p{margin:0 0 12px;font-size:14px;color:#4b5563}
+dialog label{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0;font-weight:700}
+dialog input{max-width:130px;background:var(--soft);color:var(--ink);text-align:center;font-weight:800}
+dialog .btns{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+dialog .send{background:var(--brand);color:#fff}
+dialog .cancel{background:var(--soft);color:var(--ink)}
+@media(max-width:760px){
+ header{padding:calc(env(safe-area-inset-top) + 6px) 10px 6px;gap:6px}
+ h1{font-size:19px}
+ header button,.lang{min-height:40px;padding:8px 11px}
+ #filters{padding:6px 10px}.chip{min-height:34px;padding:6px 10px}
+ #status{padding:4px 12px}
+ main{grid-template-columns:1fr;grid-template-rows:40% 60%;transition:grid-template-rows .25s}
+ main.bigl{grid-template-rows:18% 82%}
+ #map{min-height:0}
+ #side{position:relative;z-index:500;background:var(--bg);border-left:0;border-top:1px solid var(--line)}
+ #grow{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:36px;border-radius:0;padding:4px;background:var(--bg);color:var(--ink);border-bottom:1px solid var(--line);font-size:14px}
+ #grow::before{content:'';width:40px;height:5px;border-radius:3px;background:#9ca3af}
+ #list li{padding:9px 12px}
+}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1115;--ink:#eef0f3;--line:#262a31;--soft:#1c2027}#list li:hover{background:#171a20}.meta,#status,.empty,.big small,dialog p{color:#a3aab5}}
+[dir=rtl] h1{margin:0 0 0 8px}[dir=rtl] .lang{margin-left:0;margin-right:auto}
+[dir=rtl] #side{border-left:0;border-right:1px solid var(--line)}
+@media(max-width:760px){[dir=rtl] #side{border-right:0}}
+.leaflet-container{direction:ltr}.leaflet-popup-content{direction:var(--dir,ltr);min-width:220px}
+[lang=ar] body,[lang=ary] body{font-family:Cairo,Manrope,system-ui,sans-serif}
+</style>
+</head>
+<body>
+<header>
+  <h1>Fuel<b>Near</b></h1>
+  <select class="lang" id="lang" aria-label="Language">
+    <option value="en">English</option><option value="fr">Français</option><option value="ar">العربية</option><option value="es">Español</option><option value="it">Italiano</option><option value="pl">Polski</option><option value="ary">الدارجة</option>
+  </select>
+  <form id="search">
+    <input id="q" type="search" data-ph="searchPh" aria-label="Search">
+    <button class="go" type="submit" data-t="search"></button>
+  </form>
+  <button class="me" id="locate" type="button" data-t="nearMe"></button>
+</header>
+<div id="filters">
+  <button class="chip" data-f="diesel" aria-pressed="true" data-t="diesel"></button>
+  <button class="chip" data-f="e95" aria-pressed="false" data-t="e95"></button>
+  <button class="chip" data-f="e98" aria-pressed="false" data-t="e98"></button>
+  <button class="chip" data-f="lpg" aria-pressed="false" data-t="lpg"></button>
+</div>
+<div id="status"></div>
+<main>
+  <div id="map"></div>
+  <div id="side">
+    <button id="grow" type="button" aria-expanded="false" aria-label="List size"><span id="growIcon">▲</span></button>
+    <ul id="list"><li class="empty" data-t="listEmpty"></li></ul>
+  </div>
+</main>
+<dialog id="dlg">
+  <form method="dialog" id="repForm">
+    <h2 data-t="reportTitle"></h2>
+    <p id="dlgName"></p>
+    <p data-t="reportHint"></p>
+    <label><span data-t="diesel"></span><input name="diesel" inputmode="decimal" autocomplete="off"></label>
+    <label><span data-t="e95"></span><input name="e95" inputmode="decimal" autocomplete="off"></label>
+    <label><span data-t="e98"></span><input name="e98" inputmode="decimal" autocomplete="off"></label>
+    <label><span data-t="lpg"></span><input name="lpg" inputmode="decimal" autocomplete="off"></label>
+    <div class="btns">
+      <button type="button" class="cancel" id="dlgCancel" data-t="cancel"></button>
+      <button type="submit" class="send" data-t="send"></button>
+    </div>
+  </form>
+</dialog>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const T = {
+en:{searchPh:'Search a town or address',search:'Search',nearMe:'Near me',diesel:'Diesel',e95:'Petrol 95',e98:'Petrol 98',lpg:'LPG',
+ start:'Tap “Near me” to see fuel prices around you',listEmpty:'Fuel stations near you will appear here, cheapest first.',looking:'Looking for fuel stations…',retry:'Server busy, trying again…',busy:'Map data server is busy. Try again in a minute.',
+ here:'You are here',found:'{n} stations · {p} with a {f} price',none:'No fuel stations within 5 km. Try another place.',away:'{d} away',noPrice:'No price yet',
+ report:'Add prices',official:'official',driver:'driver',justNow:'just now',minAgo:'{m} min ago',hAgo:'{h} h ago',dAgo:'{d} days ago',cheapest:'Cheapest',station:'Fuel station',
+ reportTitle:'Prices at this station',reportHint:'Type the prices you see on the board. Leave empty if you don’t know.',send:'Send',cancel:'Cancel',sending:'Sending…',
+ thanks:'Thank you! Other drivers near you can now see these prices.',shareFail:'Could not send. Check your internet and try again.',badPrice:'Please type at least one price, like 6.29',
+ noLocSearch:'Location is not available. Use search.',finding:'Finding your location…',locBlocked:'Location blocked. Allow it in Settings, or use search.',searching:'Searching…',notFound:'Place not found. Try another name.',searchFail:'Search failed. Check your internet.'},
+fr:{searchPh:'Chercher une ville ou une adresse',search:'Chercher',nearMe:'Près de moi',diesel:'Gazole',e95:'SP95',e98:'SP98',lpg:'GPL',
+ start:'Touchez « Près de moi » pour voir les prix autour de vous',listEmpty:'Les stations proches apparaîtront ici, la moins chère en premier.',looking:'Recherche des stations…',retry:'Serveur occupé, nouvel essai…',busy:'Le serveur de la carte est occupé. Réessayez dans une minute.',
+ here:'Vous êtes ici',found:'{n} stations · {p} avec un prix {f}',none:'Aucune station à moins de 5 km. Essayez un autre lieu.',away:'à {d}',noPrice:'Pas encore de prix',
+ report:'Ajouter les prix',official:'officiel',driver:'conducteur',justNow:'à l’instant',minAgo:'il y a {m} min',hAgo:'il y a {h} h',dAgo:'il y a {d} jours',cheapest:'Le moins cher',station:'Station-service',
+ reportTitle:'Prix dans cette station',reportHint:'Tapez les prix affichés sur le panneau. Laissez vide si vous ne savez pas.',send:'Envoyer',cancel:'Annuler',sending:'Envoi…',
+ thanks:'Merci ! Les conducteurs proches voient maintenant ces prix.',shareFail:'Envoi impossible. Vérifiez Internet et réessayez.',badPrice:'Tapez au moins un prix, par ex. 1,79',
+ noLocSearch:'Localisation indisponible. Utilisez la recherche.',finding:'Recherche de votre position…',locBlocked:'Localisation bloquée. Autorisez-la dans Réglages, ou utilisez la recherche.',searching:'Recherche…',notFound:'Lieu introuvable. Essayez un autre nom.',searchFail:'La recherche a échoué. Vérifiez Internet.'},
+ar:{searchPh:'ابحث عن مدينة أو عنوان',search:'بحث',nearMe:'بالقرب مني',diesel:'ديزل',e95:'بنزين 95',e98:'بنزين 98',lpg:'غاز GPL',
+ start:'اضغط «بالقرب مني» لرؤية أسعار الوقود من حولك',listEmpty:'ستظهر هنا محطات الوقود القريبة، الأرخص أولاً.',looking:'جارٍ البحث عن محطات الوقود…',retry:'الخادم مشغول، نحاول مرة أخرى…',busy:'خادم بيانات الخريطة مشغول. حاول بعد دقيقة.',
+ here:'أنت هنا',found:'{n} محطة · {p} بسعر {f}',none:'لا توجد محطات وقود في حدود 5 كم. جرّب مكاناً آخر.',away:'على بعد {d}',noPrice:'لا يوجد سعر بعد',
+ report:'أضف الأسعار',official:'رسمي',driver:'سائق',justNow:'الآن',minAgo:'منذ {m} د',hAgo:'منذ {h} س',dAgo:'منذ {d} أيام',cheapest:'الأرخص',station:'محطة وقود',
+ reportTitle:'الأسعار في هذه المحطة',reportHint:'اكتب الأسعار التي تراها على اللوحة. اتركها فارغة إذا كنت لا تعرف.',send:'إرسال',cancel:'إلغاء',sending:'جارٍ الإرسال…',
+ thanks:'شكراً! السائقون القريبون يرون هذه الأسعار الآن.',shareFail:'تعذّر الإرسال. تحقق من الإنترنت وحاول مجدداً.',badPrice:'اكتب سعراً واحداً على الأقل، مثلاً 12.50',
+ noLocSearch:'تحديد الموقع غير متاح. استخدم البحث.',finding:'جارٍ تحديد موقعك…',locBlocked:'تحديد الموقع مُعطّل. فعّله من الإعدادات أو استخدم البحث.',searching:'جارٍ البحث…',notFound:'لم يتم العثور على المكان. جرّب اسماً آخر.',searchFail:'فشل البحث. تحقق من الإنترنت.'},
+es:{searchPh:'Busca una ciudad o dirección',search:'Buscar',nearMe:'Cerca de mí',diesel:'Diésel',e95:'Gasolina 95',e98:'Gasolina 98',lpg:'GLP',
+ start:'Toca «Cerca de mí» para ver los precios a tu alrededor',listEmpty:'Aquí aparecerán las gasolineras cercanas, la más barata primero.',looking:'Buscando gasolineras…',retry:'Servidor ocupado, reintentando…',busy:'El servidor del mapa está ocupado. Inténtalo en un minuto.',
+ here:'Estás aquí',found:'{n} gasolineras · {p} con precio de {f}',none:'No hay gasolineras a menos de 5 km. Prueba otro lugar.',away:'a {d}',noPrice:'Sin precio todavía',
+ report:'Añadir precios',official:'oficial',driver:'conductor',justNow:'ahora',minAgo:'hace {m} min',hAgo:'hace {h} h',dAgo:'hace {d} días',cheapest:'La más barata',station:'Gasolinera',
+ reportTitle:'Precios en esta gasolinera',reportHint:'Escribe los precios que ves en el panel. Déjalo vacío si no lo sabes.',send:'Enviar',cancel:'Cancelar',sending:'Enviando…',
+ thanks:'¡Gracias! Los conductores cercanos ya ven estos precios.',shareFail:'No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.',badPrice:'Escribe al menos un precio, por ejemplo 1,59',
+ noLocSearch:'Ubicación no disponible. Usa la búsqueda.',finding:'Buscando tu ubicación…',locBlocked:'Ubicación bloqueada. Actívala en Ajustes o usa la búsqueda.',searching:'Buscando…',notFound:'Lugar no encontrado. Prueba otro nombre.',searchFail:'La búsqueda falló. Revisa tu conexión.'},
+it:{searchPh:'Cerca una città o un indirizzo',search:'Cerca',nearMe:'Vicino a me',diesel:'Gasolio',e95:'Benzina 95',e98:'Benzina 98',lpg:'GPL',
+ start:'Tocca «Vicino a me» per vedere i prezzi intorno a te',listEmpty:'Qui appariranno i distributori vicini, il più economico per primo.',looking:'Cerco distributori…',retry:'Server occupato, riprovo…',busy:'Il server della mappa è occupato. Riprova tra un minuto.',
+ here:'Sei qui',found:'{n} distributori · {p} con prezzo {f}',none:'Nessun distributore entro 5 km. Prova un altro luogo.',away:'a {d}',noPrice:'Ancora nessun prezzo',
+ report:'Aggiungi prezzi',official:'ufficiale',driver:'automobilista',justNow:'ora',minAgo:'{m} min fa',hAgo:'{h} h fa',dAgo:'{d} giorni fa',cheapest:'Il più economico',station:'Distributore',
+ reportTitle:'Prezzi in questo distributore',reportHint:'Scrivi i prezzi che vedi sul cartello. Lascia vuoto se non lo sai.',send:'Invia',cancel:'Annulla',sending:'Invio…',
+ thanks:'Grazie! Gli automobilisti vicini ora vedono questi prezzi.',shareFail:'Invio non riuscito. Controlla internet e riprova.',badPrice:'Scrivi almeno un prezzo, per esempio 1,79',
+ noLocSearch:'Posizione non disponibile. Usa la ricerca.',finding:'Cerco la tua posizione…',locBlocked:'Posizione bloccata. Attivala nelle Impostazioni o usa la ricerca.',searching:'Cerco…',notFound:'Luogo non trovato. Prova un altro nome.',searchFail:'Ricerca non riuscita. Controlla internet.'},
+pl:{searchPh:'Szukaj miasta lub adresu',search:'Szukaj',nearMe:'W pobliżu',diesel:'Diesel (ON)',e95:'Benzyna 95',e98:'Benzyna 98',lpg:'LPG',
+ start:'Dotknij „W pobliżu”, aby zobaczyć ceny paliw wokół ciebie',listEmpty:'Tu pojawią się pobliskie stacje, najtańsza na górze.',looking:'Szukam stacji paliw…',retry:'Serwer zajęty, próbuję ponownie…',busy:'Serwer danych mapy jest zajęty. Spróbuj za minutę.',
+ here:'Jesteś tutaj',found:'{n} stacji · {p} z ceną {f}',none:'Brak stacji w promieniu 5 km. Spróbuj innego miejsca.',away:'{d} stąd',noPrice:'Brak ceny',
+ report:'Dodaj ceny',official:'oficjalna',driver:'kierowca',justNow:'przed chwilą',minAgo:'{m} min temu',hAgo:'{h} godz. temu',dAgo:'{d} dni temu',cheapest:'Najtańsza',station:'Stacja paliw',
+ reportTitle:'Ceny na tej stacji',reportHint:'Wpisz ceny z tablicy. Zostaw puste, jeśli nie wiesz.',send:'Wyślij',cancel:'Anuluj',sending:'Wysyłam…',
+ thanks:'Dziękujemy! Kierowcy w pobliżu widzą teraz te ceny.',shareFail:'Nie udało się wysłać. Sprawdź internet i spróbuj ponownie.',badPrice:'Wpisz przynajmniej jedną cenę, np. 6,29',
+ noLocSearch:'Lokalizacja niedostępna. Użyj wyszukiwania.',finding:'Ustalam twoją lokalizację…',locBlocked:'Lokalizacja zablokowana. Włącz ją w Ustawieniach lub użyj wyszukiwania.',searching:'Szukam…',notFound:'Nie znaleziono miejsca. Spróbuj innej nazwy.',searchFail:'Wyszukiwanie nie powiodło się. Sprawdź internet.'},
+ary:{searchPh:'قلّب على مدينة ولا عنوان',search:'قلّب',nearMe:'قريب ليا',diesel:'گازوال',e95:'ليصانص 95',e98:'ليصانص 98',lpg:'الغاز GPL',
+ start:'ورّك على «قريب ليا» باش تشوف أثمنة المازوط اللي حداك',listEmpty:'هنا غادي يبانو البومبات اللي قراب ليك، الأرخص هو الأول.',looking:'كنقلّبو على البومبات…',retry:'السيرفور عامر، كنعاودو…',busy:'السيرفور ديال الخريطة عامر. عاود من بعد دقيقة.',
+ here:'نتا هنا',found:'{n} بومبة · {p} فيهم الثمن ديال {f}',none:'ما كاينة حتى بومبة فـ 5 كم. جرّب بلاصة أخرى.',away:'على بعد {d}',noPrice:'مازال ما كاينش الثمن',
+ report:'زيد الأثمنة',official:'رسمي',driver:'سائق',justNow:'دابا',minAgo:'هادي {m} دقايق',hAgo:'هادي {h} سوايع',dAgo:'هادي {d} أيام',cheapest:'الأرخص',station:'بومبة',
+ reportTitle:'الأثمنة فهاد البومبة',reportHint:'كتب الأثمنة اللي كتشوف فاللوحة. خليها خاوية إلا ما عرفتيش.',send:'صيفط',cancel:'إلغاء',sending:'كنصيفطو…',
+ thanks:'شكراً! السائقين اللي حداك ولاو كيشوفو هاد الأثمنة.',shareFail:'ما تصيفطش. شوف الأنترنيت وعاود.',badPrice:'كتب على الأقل ثمن واحد، بحال 12.50',
+ noLocSearch:'تحديد البلاصة ما خدامش. ستعمل البحث.',finding:'كنقلّبو فين نتا…',locBlocked:'تحديد البلاصة مسدود. حلّو فـ Réglages ولا ستعمل البحث.',searching:'كنقلّبو…',notFound:'ما لقيناش هاد البلاصة. جرّب سمية أخرى.',searchFail:'البحث ما خدمش. شوف الأنترنيت.'}
+};
+const pick = () => {
+  const saved = localStorage.getItem('fuelnear-lang');
+  if (T[saved]) return saved;
+  for (const l of navigator.languages || [navigator.language || 'en']){ const c = (l || '').slice(0,2).toLowerCase(); if (T[c]) return c; }
+  return 'en';
+};
+let lang = pick();
+const t = (k, v = {}) => (T[lang][k] ?? T.en[k]).replace(/\{(\w)\}/g, (_, x) => v[x] ?? '');
+
+const OVERPASS = ['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+const FUELS = ['diesel','e95','e98','lpg'];
+const RADIUS = 5000;                 // metres
+const SHARE = 'https://ntfy.sh/', CELL = 0.05, KEEP_DAYS = 7;
+const CUR = {pl:'zł',ma:'DH',gb:'£',us:'$',ca:'$',ch:'CHF',cz:'Kč',hu:'Ft',ro:'lei',se:'kr',no:'kr',dk:'kr',tr:'₺',dz:'DA',tn:'DT',ae:'AED',sa:'SAR',eg:'E£',ua:'₴',gb_:'£'};
+const EURO = new Set(['fr','es','it','de','be','nl','pt','at','ie','fi','gr','lu','sk','si','ee','lv','lt','hr','mt','cy']);
+let stations = [], fuel = localStorage.getItem('fuelnear-fuel') || 'diesel', here = null, country = '', layer, meMarker, statusKey = ['start', {}], editing = null;
+if (!FUELS.includes(fuel)) fuel = 'diesel';
+
+const map = L.map('map', {zoomControl:true}).setView([52.2297, 21.0122], 12);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+}).addTo(map);
+layer = L.layerGroup().addTo(map);
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const status = (k, v = {}) => { statusKey = [k, v]; $('status').textContent = t(k, v); };
+const cur = () => EURO.has(country) ? '€' : (CUR[country] || '');
+const fmtPrice = v => v >= 100 ? Math.round(v) : v.toFixed(v < 10 ? (country === 'fr' || country === 'it' ? 3 : 2) : 2);
+
+function applyLang(){
+  document.documentElement.lang = lang;
+  const rtl = lang === 'ar' || lang === 'ary';
+  document.documentElement.dir = rtl ? 'rtl' : 'ltr';
+  document.documentElement.style.setProperty('--dir', rtl ? 'rtl' : 'ltr');
+  $('lang').value = lang;
+  document.querySelectorAll('[data-t]').forEach(el => el.textContent = t(el.dataset.t));
+  document.querySelectorAll('[data-ph]').forEach(el => el.placeholder = t(el.dataset.ph));
+  document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.f === fuel));
+  if (meMarker) meMarker.setPopupContent(t('here'));
+  if (stations.length) render(); else status(...statusKey);
+}
+$('lang').addEventListener('change', e => { lang = e.target.value; localStorage.setItem('fuelnear-lang', lang); applyLang(); });
+
+function dist(a, b){
+  const R = 6371000, r = Math.PI/180;
+  const dLat = (b[0]-a[0])*r, dLon = (b[1]-a[1])*r;
+  const x = Math.sin(dLat/2)**2 + Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(x));
+}
+const fmtDist = m => m < 1000 ? Math.round(m/10)*10 + ' m' : (m/1000).toFixed(1) + ' km';
+const ago = sec => { const m = Math.max(0, Math.round((Date.now()/1000 - sec)/60));
+  return m < 2 ? t('justNow') : m < 60 ? t('minAgo', {m}) : m < 1440 ? t('hAgo', {h: Math.round(m/60)}) : t('dAgo', {d: Math.round(m/1440)}); };
+const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) && n > 0 ? n : null; };
+const timed = (url, opt = {}, ms = 20000) => { const c = new AbortController(), id = setTimeout(() => c.abort(), ms);
+  return fetch(url, {...opt, signal: c.signal}).finally(() => clearTimeout(id)); };
+
+async function overpass(q){
+  for (let round = 0; round < 2; round++){
+    for (const url of OVERPASS){
+      try{
+        const r = await timed(url + '?data=' + encodeURIComponent(q));
+        if (r.ok){ const j = await r.json(); if (j && j.elements) return j; }
+      }catch(e){}
+    }
+    if (round === 0){ status('retry'); await new Promise(res => setTimeout(res, 3000)); }
+  }
+  throw new Error('busy');
+}
+
+// Find the country (for the currency and the official price sources).
+async function whereAmI(lat, lon){
+  try{
+    const r = await timed(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&lat=${lat}&lon=${lon}`, {}, 10000);
+    const j = await r.json();
+    return {cc: (j.address?.country_code || '').toLowerCase(), postcode: j.address?.postcode || ''};
+  }catch(e){ return {cc:'', postcode:''}; }
+}
+
+// ---- Official prices: France (government open data, updated every few minutes) ----
+async function officialFR(lat, lon){
+  const where = `within_distance(geom, geom'POINT(${lon} ${lat})', ${RADIUS/1000}km)`;
+  const url = 'https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/prix-des-carburants-en-france-flux-instantane-v2/records?limit=100&where=' + encodeURIComponent(where);
+  const j = await (await timed(url)).json();
+  return (j.results || []).map(r => {
+    const la = r.geom?.lat ?? num(r.latitude) / 100000, lo = r.geom?.lon ?? num(r.longitude) / 100000;
+    if (!isFinite(la) || !isFinite(lo)) return null;
+    const stamp = s => s ? Date.parse(s) / 1000 : null;
+    const p = {}, at = {};
+    const put = (k, v, d) => { if (num(v) && !p[k]) { p[k] = num(v); at[k] = stamp(d); } };
+    put('diesel', r.gazole_prix, r.gazole_maj);
+    put('e95', r.sp95_prix, r.sp95_maj); put('e95', r.e10_prix, r.e10_maj);
+    put('e98', r.sp98_prix, r.sp98_maj);
+    put('lpg', r.gplc_prix, r.gplc_maj);
+    return {pos:[la, lo], addr: [r.adresse, r.ville].filter(Boolean).join(', '), p, at};
+  }).filter(Boolean);
+}
+
+// ---- Official prices: Spain (Ministry of Industry, updated every 30 min) ----
+async function officialES(postcode){
+  const prov = /^\d{5}$/.test(postcode) ? postcode.slice(0, 2) : '';
+  const base = 'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/';
+  const j = await (await timed(prov ? base + 'FiltroProvincia/' + prov : base, {headers:{Accept:'application/json'}}, 30000)).json();
+  const now = Date.now() / 1000;
+  return (j.ListaEESSPrecio || []).map(r => {
+    const la = num(r['Latitud']), lo = num(r['Longitud (WGS84)']);
+    if (!la || !lo) return null;
+    const p = {}, at = {};
+    const put = (k, v) => { if (num(v) && !p[k]) { p[k] = num(v); at[k] = now; } };
+    put('diesel', r['Precio Gasoleo A']); put('e95', r['Precio Gasolina 95 E5']); put('e95', r['Precio Gasolina 95 E10']);
+    put('e98', r['Precio Gasolina 98 E5']); put('lpg', r['Precio Gases licuados del petróleo']);
+    return {pos:[la, lo], name: r['Rótulo'], addr: [r['Dirección'], r['Municipio']].filter(Boolean).join(', '), p, at};
+  }).filter(Boolean);
+}
+
+// Rough country boxes, used only when the address lookup fails.
+const BOX = {fr:[41.3,51.2,-5.3,9.7], es:[35.9,43.9,-9.4,4.4], pl:[49,54.9,14.1,24.2], ma:[27.6,35.95,-13.2,-1]};
+const inBox = (cc, lat, lon) => { const b = BOX[cc]; return lat > b[0] && lat < b[1] && lon > b[2] && lon < b[3]; };
+async function officialPrices(lat, lon, place){
+  const guess = !place.cc;
+  try{
+    if (place.cc === 'fr' || (guess && inBox('fr', lat, lon))) {
+      const list = await officialFR(lat, lon);
+      if (list.length) { country = 'fr'; return {src:'fr', list}; }
+    }
+  }catch(e){}
+  try{
+    if (place.cc === 'es' || (guess && inBox('es', lat, lon))) {
+      const list = await officialES(place.postcode);
+      if (list.length) { country = 'es'; return {src:'es', list}; }
+    }
+  }catch(e){}
+  if (guess) country = ['pl', 'ma'].find(cc => inBox(cc, lat, lon)) || '';
+  return {src:'', list:[]};
+}
+
+// ---- Driver reports: shared through ntfy.sh topics, one per ~5 km map cell ----
+const cellOf = (lat, lon) => [Math.floor(lat / CELL), Math.floor(lon / CELL)];
+const enc = n => n < 0 ? 'm' + (-n) : String(n);
+const topic = (a, b) => `fuelnear-v1-${enc(a)}_${enc(b)}`;
+const saved = () => { try{ return JSON.parse(localStorage.getItem('fuelnear-reports')) || []; }catch(e){ return []; } };
+function remember(list){
+  const keep = Date.now()/1000 - KEEP_DAYS * 86400, seen = new Set(), all = [];
+  for (const r of [...list, ...saved()]) {
+    const k = r.id || (r.time + ':' + r.lat + ':' + r.lon);
+    if (r.time > keep && !seen.has(k)) { seen.add(k); all.push(r); }
+  }
+  all.sort((a, b) => b.time - a.time);
+  try{ localStorage.setItem('fuelnear-reports', JSON.stringify(all.slice(0, 400))); }catch(e){}
+  return all;
+}
+async function driverReports(lat, lon){
+  const [a, b] = cellOf(lat, lon), topics = [];
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) topics.push(topic(a + i, b + j));
+  let fresh = [];
+  try{
+    const r = await timed(`${SHARE}${topics.join(',')}/json?poll=1&since=all`, {}, 15000);
+    if (r.ok) fresh = (await r.text()).split('\n').map(line => {
+      try{
+        const m = JSON.parse(line);
+        if (m.event !== 'message') return null;
+        const v = JSON.parse(m.message);
+        const rep = {id: m.id, time: m.time, lat: +v.lat, lon: +v.lon, p: {}};
+        if (!isFinite(rep.lat) || !isFinite(rep.lon)) return null;
+        FUELS.forEach(k => { const n = num(v.p?.[k]); if (n && n < 2000) rep.p[k] = n; });
+        return Object.keys(rep.p).length ? rep : null;
+      }catch(e){ return null; }
+    }).filter(Boolean);
+  }catch(e){}
+  return remember(fresh);
+}
+
+// Put every price on the closest station within 80 m (newest price wins).
+function attach(list, src){
+  for (const o of list){
+    let best = null, bd = 80;
+    for (const s of stations){ const d = dist(s.pos, o.pos); if (d < bd) { bd = d; best = s; } }
+    if (!best && src !== 'driver') {
+      best = {pos: o.pos, name: o.name || '', brand: '', addr: o.addr || '', p:{}, at:{}, src:{}, d: dist(here, o.pos)};
+      if (best.d > RADIUS * 1.2) continue;
+      stations.push(best);
+    }
+    if (!best) continue;
+    if (o.addr && !best.addr) best.addr = o.addr;
+    for (const k of FUELS){
+      const v = o.p[k]; if (!v) continue;
+      const when = o.at[k] || 0;
+      if (!best.p[k] || when > (best.at[k] || 0)) { best.p[k] = v; best.at[k] = when; best.src[k] = src; }
+    }
+  }
+}
+
+async function load(lat, lon){
+  here = [lat, lon];
+  status('looking');
+  layer.clearLayers();
+  map.setView(here, 14);
+  if (meMarker) meMarker.remove();
+  meMarker = L.circleMarker(here, {radius:9, color:'#fff', weight:3, fillColor:'#1d4ed8', fillOpacity:1}).addTo(map).bindPopup(t('here'));
+  const q = `[out:json][timeout:25];nwr["amenity"="fuel"](around:${RADIUS},${lat},${lon});out center tags 300;`;
+  const placeP = whereAmI(lat, lon);
+  const repsP = driverReports(lat, lon);
+  let osm = null;
+  try{ osm = await overpass(q); }catch(e){}
+  const place = await placeP;
+  country = place.cc;
+  stations = (osm?.elements || []).map(e => {
+    const tg = e.tags || {};
+    const pos = e.type === 'node' ? [e.lat, e.lon] : e.center ? [e.center.lat, e.center.lon] : null;
+    if (!pos) return null;
+    const addr = [tg['addr:street'] && (tg['addr:street'] + (tg['addr:housenumber'] ? ' ' + tg['addr:housenumber'] : '')), tg['addr:city']].filter(Boolean).join(', ');
+    return {pos, name: tg.name || tg.brand || tg.operator || '', brand: tg.brand && tg.brand !== tg.name ? tg.brand : '', addr, p:{}, at:{}, src:{}, d: dist(here, pos)};
+  }).filter(Boolean);
+  const off = await officialPrices(lat, lon, place);
+  attach(off.list, 'official');
+  const reps = await repsP;
+  attach(reps.map(r => ({pos:[r.lat, r.lon], p:r.p, at: Object.fromEntries(Object.keys(r.p).map(k => [k, r.time]))})), 'driver');
+  if (!osm && !stations.length) return status('busy');
+  render(true);
+}
+
+function sorted(){
+  return [...stations].sort((a, b) => {
+    const pa = a.p[fuel], pb = b.p[fuel];
+    if (pa && pb) return pa - pb || a.d - b.d;
+    if (pa) return -1; if (pb) return 1;
+    return a.d - b.d;
+  });
+}
+function colorFor(v, ranks){
+  if (!v) return 'var(--unk)';
+  if (ranks.length < 2) return 'var(--cheap)';
+  const x = ranks.filter(r => r < v).length / ranks.length;  // share of prices that are cheaper
+  return x < .34 ? 'var(--cheap)' : x < .67 ? 'var(--mid)' : 'var(--dear)';
+}
+
+function render(fit){
+  layer.clearLayers();
+  const list = sorted();
+  map._fnList = list;
+  const priced = list.filter(s => s.p[fuel]).map(s => s.p[fuel]);
+  const lo = Math.min(...priced);
+  list.forEach((s, i) => {
+    const v = s.p[fuel], best = v && v === lo;
+    s.color = colorFor(v, priced);
+    s.marker = v
+      ? L.marker(s.pos, {icon: L.divIcon({className:'', html:`<span class="pin${best ? ' best' : ''}" style="background:${s.color};border-top-color:${s.color}">${fmtPrice(v)}</span>`, iconSize:[0,0]}), zIndexOffset: best ? 1000 : -i})
+      : L.circleMarker(s.pos, {radius:7, color:'#fff', weight:2, fillColor:'#6b7280', fillOpacity:.9});
+    s.marker.addTo(layer).bindPopup(card(s, best));
+  });
+  status('found', {n: stations.length, p: priced.length, f: t(fuel)});
+  if (fit && list.length) { map.fitBounds(L.latLngBounds([here, ...list.slice(0, 8).map(s => s.pos)]), {padding:[30, 30], maxZoom:16}); }
+  $('list').innerHTML = list.length
+    ? list.map((s, i) => `<li data-i="${i}"${s.p[fuel] && s.p[fuel] === lo ? ' class="best"' : ''}>${card(s, s.p[fuel] && s.p[fuel] === lo)}</li>`).join('')
+    : `<li class="empty">${t(here ? 'none' : 'listEmpty')}</li>`;
+  $('list').querySelectorAll('li[data-i]').forEach(li => li.addEventListener('click', e => {
+    if (e.target.closest('a,button')) return;
+    const s = list[+li.dataset.i];
+    map.setView(s.pos, 16); s.marker.openPopup();
+  }));
+  $('list').querySelectorAll('.rep').forEach(b => b.addEventListener('click', () => openReport(list[+b.dataset.i])));
+  map.off('popupopen').on('popupopen', e => {
+    const b = e.popup.getElement().querySelector('.rep');
+    if (b) b.onclick = () => openReport(list[+b.dataset.i]);
+  });
+}
+
+function card(s, best){
+  const list = map._fnList && map._fnList.includes(s) ? map._fnList : sorted();
+  const i = list.indexOf(s), v = s.p[fuel], c = cur();
+  const others = FUELS.filter(k => k !== fuel && s.p[k]).map(k => `<span>${t(k)} <b>${fmtPrice(s.p[k])}</b></span>`).join('');
+  const when = v ? (s.src[fuel] === 'official' ? t('official') : t('driver')) + (s.at[fuel] ? ' · ' + ago(s.at[fuel]) : '') : '';
+  return `<div class="row"><div>
+      <div class="name">${esc(s.name || t('station'))}</div>
+      <div class="meta">${best ? `<span class="tag" style="background:var(--cheap)">${t('cheapest')}</span>` : ''}${t('away', {d: fmtDist(s.d)})}${s.addr ? ' · ' + esc(s.addr) : ''}</div>
+    </div>
+    <div class="big" style="color:${v ? s.color || 'inherit' : 'var(--unk)'}">${v ? fmtPrice(v) + (c ? ' ' + c : '') : '–'}<small>${v ? esc(when) : t('noPrice')}</small></div></div>
+    ${others ? `<div class="prices">${others}</div>` : ''}
+    <div class="links"><a class="nav" href="https://maps.apple.com/?daddr=${s.pos[0]},${s.pos[1]}&dirflg=d" target="_blank" rel="noopener">Apple Maps</a>
+    <a class="nav" href="https://www.google.com/maps/dir/?api=1&destination=${s.pos[0]},${s.pos[1]}&travelmode=driving" target="_blank" rel="noopener">Google Maps</a>
+    <button type="button" class="rep" data-i="${i}">✎ ${t('report')}</button></div>`;
+}
+
+// ---- Report prices ----
+function openReport(s){
+  if (!s) return;
+  editing = s;
+  $('dlgName').textContent = (s.name || t('station')) + (s.addr ? ' · ' + s.addr : '');
+  const f = $('repForm');
+  FUELS.forEach(k => f.elements[k].value = '');
+  f.elements[fuel].placeholder = s.p[fuel] ? fmtPrice(s.p[fuel]) : '';
+  $('dlg').showModal();
+}
+$('dlgCancel').addEventListener('click', () => $('dlg').close());
+$('repForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target, p = {};
+  FUELS.forEach(k => { const n = num(f.elements[k].value); if (n && n < 2000) p[k] = n; });
+  if (!Object.keys(p).length) { $('dlgName').textContent = t('badPrice'); return; }
+  const s = editing; $('dlg').close();
+  status('sending');
+  const lat = +s.pos[0].toFixed(5), lon = +s.pos[1].toFixed(5), [a, b] = cellOf(lat, lon);
+  try{
+    const r = await timed(SHARE + topic(a, b), {method:'POST', body: JSON.stringify({lat, lon, p})}, 15000);
+    if (!r.ok) throw new Error();
+    const m = await r.json().catch(() => ({}));
+    const now = Date.now() / 1000;
+    remember([{id: m.id, time: m.time || now, lat, lon, p}]);
+    for (const k in p) { s.p[k] = p[k]; s.at[k] = now; s.src[k] = 'driver'; }
+    render();
+    status('thanks');
+  }catch(err){ status('shareFail'); }
+});
+
+$('locate').addEventListener('click', () => {
+  if (!navigator.geolocation) return status('noLocSearch');
+  status('finding');
+  navigator.geolocation.getCurrentPosition(
+    p => load(p.coords.latitude, p.coords.longitude),
+    () => status('locBlocked'),
+    {enableHighAccuracy:true, timeout:15000}
+  );
+});
+
+$('search').addEventListener('submit', async e => {
+  e.preventDefault();
+  const q = $('q').value.trim(); if (!q) return;
+  status('searching');
+  try{
+    const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=' + (lang === 'ary' ? 'ar' : lang) + '&q=' + encodeURIComponent(q));
+    const [hit] = await r.json();
+    if (!hit) return status('notFound');
+    load(+hit.lat, +hit.lon);
+  }catch(err){ status('searchFail'); }
+});
+
+document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => {
+  fuel = b.dataset.f; localStorage.setItem('fuelnear-fuel', fuel);
+  document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === b));
+  if (stations.length) render(true);
+}));
+
+$('grow').addEventListener('click', () => {
+  const big = document.querySelector('main').classList.toggle('bigl');
+  $('grow').setAttribute('aria-expanded', big);
+  $('growIcon').textContent = big ? '▼' : '▲';
+  setTimeout(() => map.invalidateSize(), 300);
+});
+
+applyLang();
+}
+</script>
+</body>
+</html>
